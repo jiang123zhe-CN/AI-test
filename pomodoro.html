@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --focus: #e74c3c;
+    --focus-bg: #2c1515;
+    --break: #2ecc71;
+    --break-bg: #152c1d;
+    --text: #eee;
+    --text-dim: #999;
+    --bg: #1a1a2e;
+    --surface: #222240;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh;
+    background: var(--bg);
+    font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
+    color: var(--text);
+    user-select: none;
+    transition: background 0.5s;
+  }
+
+  .container {
+    display: flex; flex-direction: column; align-items: center; gap: 32px;
+  }
+
+  /* ---------- Progress Ring ---------- */
+  .ring-wrap { position: relative; width: 300px; height: 300px; }
+
+  .ring-wrap svg {
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--surface);
+    stroke-width: 10;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--focus);
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.95s linear, stroke 0.5s;
+  }
+
+  /* ---------- Center Text ---------- */
+  .timer-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+
+  .time {
+    font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    line-height: 1;
+  }
+
+  .state-label {
+    font-size: 14px; color: var(--text-dim); text-transform: uppercase;
+    letter-spacing: 3px; margin-top: 8px;
+    transition: color 0.5s;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls { display: flex; gap: 12px; }
+
+  button {
+    border: none; outline: none; cursor: pointer;
+    font-size: 15px; font-weight: 600;
+    padding: 12px 28px; border-radius: 28px;
+    letter-spacing: 0.5px;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+  }
+  button:active { transform: scale(0.96); }
+
+  .btn-primary {
+    background: var(--focus);
+    color: #fff;
+    min-width: 120px;
+  }
+  .btn-primary:hover { box-shadow: 0 0 20px rgba(231,76,60,0.4); }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .btn-secondary:hover { background: #333360; }
+
+  /* ---------- Phase-specific overrides ---------- */
+  body.break { background: #15222b; }
+  body.break .ring-progress { stroke: var(--break); }
+  body.break .btn-primary { background: var(--break); }
+  body.break .btn-primary:hover { box-shadow: 0 0 20px rgba(46,204,113,0.4); }
+
+  /* ---------- Cycle counter ---------- */
+  .cycle-count { font-size: 13px; color: var(--text-dim); letter-spacing: 1px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="ring-wrap">
+    <svg viewBox="0 0 200 200">
+      <circle class="ring-bg" cx="100" cy="100" r="90"/>
+      <circle class="ring-progress" id="ring" cx="100" cy="100" r="90"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="time">25:00</div>
+      <div class="state-label" id="stateLabel">专注</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-secondary" id="btnReset" title="重置">↺</button>
+    <button class="btn-primary" id="btnStart">开始</button>
+    <button class="btn-secondary" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <div class="cycle-count" id="cycleCount">第 1 轮</div>
+</div>
+
+<script>
+const FOCUS_TIME  = 25 * 60;
+const BREAK_TIME  =  5 * 60;
+
+const $ring        = document.getElementById('ring');
+const $time        = document.getElementById('time');
+const $stateLabel  = document.getElementById('stateLabel');
+const $btnStart    = document.getElementById('btnStart');
+const $btnReset    = document.getElementById('btnReset');
+const $btnSkip     = document.getElementById('btnSkip');
+const $cycleCount  = document.getElementById('cycleCount');
+
+const CIRCUMFERENCE = 2 * Math.PI * 90;
+$ring.style.strokeDasharray = CIRCUMFERENCE;
+$ring.style.strokeDashoffset = '0';
+
+let state     = 'focus';       // 'focus' | 'break'
+let timeLeft  = FOCUS_TIME;
+let totalTime = FOCUS_TIME;
+let isRunning = false;
+let timer     = null;
+let cycleNum  = 1;
+
+function formatTime(s) {
+  const m = String(Math.floor(s / 60)).padStart(2, '0');
+  const sec = String(s % 60).padStart(2, '0');
+  return m + ':' + sec;
+}
+
+function updateUI() {
+  $time.textContent = formatTime(timeLeft);
+  const progress = 1 - (timeLeft / totalTime);
+  $ring.style.strokeDashoffset = CIRCUMFERENCE * progress;
+
+  document.title = formatTime(timeLeft) + ' - 番茄钟';
+
+  if (state === 'focus') {
+    document.body.classList.remove('break');
+    $stateLabel.textContent = '专注';
+    $stateLabel.style.color = 'var(--focus)';
+  } else {
+    document.body.classList.add('break');
+    $stateLabel.textContent = '休息';
+    $stateLabel.style.color = 'var(--break)';
+  }
+}
+
+function startTimer() {
+  isRunning = true;
+  $btnStart.textContent = '暂停';
+  timer = setInterval(tick, 1000);
+}
+
+function pauseTimer() {
+  isRunning = false;
+  $btnStart.textContent = '开始';
+  clearInterval(timer);
+  timer = null;
+}
+
+function tick() {
+  if (timeLeft <= 0) return;
+
+  timeLeft--;
+  updateUI();
+
+  if (timeLeft === 0) {
+    clearInterval(timer);
+    timer = null;
+    notify();
+    switchPhase();
+  }
+}
+
+function notify() {
+  const title = state === 'focus'
+    ? '时间到！该休息了 ☕'
+    : '休息结束！开始专注吧 🍅';
+  const body = state === 'focus'
+    ? '25 分钟专注完成，休息一下'
+    : '休息时间结束，继续下一个番茄';
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body, icon: '🍅' });
+  }
+}
+
+function switchPhase() {
+  if (state === 'focus') {
+    state = 'break';
+    timeLeft = BREAK_TIME;
+    totalTime = BREAK_TIME;
+  } else {
+    state = 'focus';
+    timeLeft = FOCUS_TIME;
+    totalTime = FOCUS_TIME;
+    cycleNum++;
+    $cycleCount.textContent = '第 ' + cycleNum + ' 轮';
+  }
+  isRunning = false;
+  $btnStart.textContent = '开始';
+  updateUI();
+}
+
+function reset() {
+  pauseTimer();
+  if (state === 'focus') {
+    timeLeft = FOCUS_TIME;
+    totalTime = FOCUS_TIME;
+  } else {
+    timeLeft = BREAK_TIME;
+    totalTime = BREAK_TIME;
+  }
+  updateUI();
+}
+
+function skip() {
+  pauseTimer();
+  switchPhase();
+}
+
+// ---------- Init ----------
+updateUI();
+
+if ('Notification' in window && Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+$btnStart.addEventListener('click', () => {
+  if (isRunning) { pauseTimer(); } else { startTimer(); }
+});
+$btnReset.addEventListener('click', reset);
+$btnSkip.addEventListener('click', skip);
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (isRunning) { pauseTimer(); } else { startTimer(); }
+  }
+  if (e.code === 'KeyR') { reset(); }
+  if (e.code === 'KeyS') { skip(); }
+});
+</script>
+
+</body>
+</html>
